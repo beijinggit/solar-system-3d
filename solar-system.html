@@ -226,16 +226,18 @@ planetData.forEach((data) => {
   }
 
   // Start at random angle
+  const startAngle = Math.random() * Math.PI * 2;
   group.userData = {
     orbit: data.orbit,
     speed: data.speed,
-    angle: Math.random() * Math.PI * 2,
+    angle: startAngle,
     name: data.name,
     mesh: mesh
   };
 
-  // Initial position
-  group.position.x = data.orbit;
+  // Initial position matching random angle
+  group.position.x = Math.cos(startAngle) * data.orbit;
+  group.position.z = Math.sin(startAngle) * data.orbit;
 
   scene.add(group);
   planets.push(group);
