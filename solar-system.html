@@ -243,6 +243,24 @@ planetData.forEach((data) => {
   planets.push(group);
 });
 
+// Orbit lines
+planetData.forEach((data) => {
+  const points = [];
+  const segments = 128;
+  for (let i = 0; i <= segments; i++) {
+    const angle = (i / segments) * Math.PI * 2;
+    points.push(new THREE.Vector3(Math.cos(angle) * data.orbit, 0, Math.sin(angle) * data.orbit));
+  }
+  const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
+  const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({
+    color: 0x334466,
+    transparent: true,
+    opacity: 0.3,
+    depthWrite: false
+  }));
+  scene.add(line);
+});
+
 // Resize handler
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
