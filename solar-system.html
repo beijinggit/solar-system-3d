@@ -261,12 +261,41 @@ planetData.forEach((data) => {
   scene.add(line);
 });
 
+// Labels
+const labelsContainer = document.getElementById('labels');
+const labelEls = [];
+
+planetData.forEach((data) => {
+  const el = document.createElement('div');
+  el.className = 'planet-label';
+  el.textContent = data.name;
+  labelsContainer.appendChild(el);
+  labelEls.push(el);
+});
+
 // Resize handler
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
+
+function updateLabels() {
+  planets.forEach((planet, i) => {
+    const pos = new THREE.Vector3();
+    planet.getWorldPosition(pos);
+    pos.project(camera);
+
+    const x = (pos.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-pos.y * 0.5 + 0.5) * window.innerHeight;
+    const behindCamera = pos.z > 1;
+
+    labelEls[i].style.display = behindCamera ? 'none' : 'block';
+    labelEls[i].style.left = x + 'px';
+    labelEls[i].style.top = (y - 20) + 'px';
+    labelEls[i].style.opacity = behindCamera ? '0' : '1';
+  });
+}
 
 // Animation loop
 const clock = new THREE.Clock();
@@ -287,6 +316,8 @@ function animate() {
     planet.position.z = Math.sin(a) * r;
     planet.userData.mesh.rotation.y += dt * 1.5;
   });
+
+  updateLabels();
 
   renderer.render(scene, camera);
 }
