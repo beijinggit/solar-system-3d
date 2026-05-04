@@ -89,6 +89,102 @@ const starsMat = new THREE.PointsMaterial({ size: 0.08, vertexColors: true, tran
 const stars = new THREE.Points(starsGeo, starsMat);
 scene.add(stars);
 
+// Sun group
+const sunGroup = new THREE.Group();
+scene.add(sunGroup);
+
+// Sun sphere
+const sunGeo = new THREE.SphereGeometry(1.5, 64, 64);
+const sunMat = new THREE.MeshBasicMaterial({ color: 0xffcc33 });
+const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+sunGroup.add(sunMesh);
+
+// Inner glow
+const innerGlowGeo = new THREE.SphereGeometry(1.65, 64, 64);
+const innerGlowMat = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 } },
+  vertexShader: `
+    varying vec3 vNormal;
+    varying vec3 vPosition;
+    void main() {
+      vec4 worldPos = modelMatrix * vec4(position, 1.0);
+      vPosition = worldPos.xyz;
+      vNormal = normalize(mat3(modelMatrix) * normal);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    varying vec3 vNormal;
+    varying vec3 vPosition;
+    uniform float uTime;
+    void main() {
+      vec3 viewDir = normalize(cameraPosition - vPosition);
+      float fresnel = 1.0 - abs(dot(viewDir, vNormal));
+      float glow = pow(fresnel, 3.5) * 0.6;
+      float pulse = 1.0 + sin(uTime * 2.0) * 0.05;
+      gl_FragColor = vec4(1.0, 0.6, 0.1, glow * pulse);
+    }
+  `,
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false
+});
+const innerGlow = new THREE.Mesh(innerGlowGeo, innerGlowMat);
+sunGroup.add(innerGlow);
+
+// Outer glow sprite
+const glowTex = createGlowTexture();
+const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTex,
+  blending: THREE.AdditiveBlending,
+  transparent: true,
+  opacity: 0.5,
+  depthWrite: false
+}));
+glowSprite.scale.set(8, 8, 1);
+sunGroup.add(glowSprite);
+
+function createGlowTexture() {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const gradient = ctx.createRadialGradient(size/2, size/2, 0, size/2, size/2, size/2);
+  gradient.addColorStop(0, 'rgba(255,200,50,1)');
+  gradient.addColorStop(0.15, 'rgba(255,150,20,0.7)');
+  gradient.addColorStop(0.4, 'rgba(255,100,0,0.2)');
+  gradient.addColorStop(0.7, 'rgba(255,60,0,0.03)');
+  gradient.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(canvas);
+}
+
+// Corona particles rotating around sun
+const coronaCount = 300;
+const coronaGeo = new THREE.BufferGeometry();
+const coronaPositions = new Float32Array(coronaCount * 3);
+for (let i = 0; i < coronaCount; i++) {
+  const angle = Math.random() * Math.PI * 2;
+  const r = 1.6 + Math.random() * 2.0;
+  const y = (Math.random() - 0.5) * 0.6;
+  coronaPositions[i * 3] = Math.cos(angle) * r;
+  coronaPositions[i * 3 + 1] = y;
+  coronaPositions[i * 3 + 2] = Math.sin(angle) * r;
+}
+coronaGeo.setAttribute('position', new THREE.BufferAttribute(coronaPositions, 3));
+const coronaMat = new THREE.PointsMaterial({
+  size: 0.04,
+  color: 0xffaa33,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  transparent: true,
+  opacity: 0.7
+});
+const coronaParticles = new THREE.Points(coronaGeo, coronaMat);
+sunGroup.add(coronaParticles);
+
 // Resize handler
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -102,6 +198,9 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.1);
   controls.update();
+  // Rotate corona particles
+  coronaParticles.rotation.y += dt * 0.3;
+  innerGlowMat.uniforms.uTime.value += dt;
   renderer.render(scene, camera);
 }
 animate();
