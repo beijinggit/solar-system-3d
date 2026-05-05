@@ -6,502 +6,380 @@
 <title>黑洞吞噬地球</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { overflow: hidden; background: #000; font-family: "PingFang SC", "Noto Serif SC", "Songti SC", serif; }
+  body { overflow: hidden; background: #000; font-family: "PingFang SC","Noto Serif SC",serif; }
   canvas { display: block; }
-  #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; align-items: center; justify-content: center; }
-  #title { color: #fff; font-size: 32px; letter-spacing: 8px; opacity: 0; transition: opacity 1.5s; text-shadow: 0 0 40px rgba(255,180,80,0.6); }
-  #subtitle { position: absolute; bottom: 15%; width: 100%; text-align: center; color: rgba(255,255,255,0.5); font-size: 14px; letter-spacing: 4px; opacity: 0; transition: opacity 1.5s; }
+  #overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #title { color: #fff; font-size: 36px; letter-spacing: 10px; opacity: 0; transition: opacity 1.2s; text-shadow: 0 0 50px rgba(255,140,30,0.7); }
+  #subtitle { position: absolute; bottom: 12%; width: 100%; text-align: center; color: rgba(255,255,255,0.55); font-size: 14px; letter-spacing: 4px; opacity: 0; transition: opacity 1.2s; }
+  #hint { position: absolute; bottom: 30px; width: 100%; text-align: center; color: rgba(255,255,255,0.2); font-size: 11px; pointer-events: none; }
 </style>
 </head>
 <body>
 <div id="overlay"><div id="title"></div></div>
 <div id="subtitle"></div>
+<div id="hint">30秒叙事短片 · 自动播放</div>
 <script type="importmap">
-{
-  "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
-  }
-}
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }
 </script>
 <script type="module">
 import * as THREE from 'three';
 
-// ── Scene ──────────────────────────────────────────────
+// ── setup ──────────────────────────────────────────────
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x020208);
-const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 200);
-camera.position.set(0, 2.5, 10);
-camera.lookAt(0, 0, -12);
-
+scene.background = new THREE.Color(0x010108);
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.3, 200);
+camera.position.set(0, 2, 8);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.2;
+renderer.toneMappingExposure = 1.3;
 document.body.appendChild(renderer.domElement);
 
-const elTitle = document.getElementById('title');
-const elSub = document.getElementById('subtitle');
+const elT = document.getElementById('title'), elS = document.getElementById('subtitle');
+const PI2 = Math.PI * 2;
 
-// ── Stars ──────────────────────────────────────────────
-const starsGeo = new THREE.BufferGeometry();
-const starCount = 2000;
-const starsPos = new Float32Array(starCount * 3);
-const starsCol = new Float32Array(starCount * 3);
-for (let i = 0; i < starCount; i++) {
-  const r = 40 + Math.random() * 50;
-  const th = Math.random() * Math.PI * 2;
-  const ph = Math.acos(2 * Math.random() - 1);
-  starsPos[i * 3] = r * Math.sin(ph) * Math.cos(th);
-  starsPos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th);
-  starsPos[i * 3 + 2] = r * Math.cos(ph);
-  const b = 0.5 + Math.random() * 0.5;
-  starsCol[i * 3] = b; starsCol[i * 3 + 1] = b; starsCol[i * 3 + 2] = b;
+// ── nebula background ──────────────────────────────────
+const nebulaGroup = new THREE.Group();
+scene.add(nebulaGroup);
+for (let n = 0; n < 6; n++) {
+  const size = 8 + Math.random() * 18;
+  const geo = new THREE.SphereGeometry(size, 16, 16);
+  const hue = [0.55, 0.62, 0.7, 0.8, 0.9, 0.58][n];
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color().setHSL(hue, 0.7, 0.12) } },
+    vertexShader: `
+      varying vec3 vPos; varying vec3 vNorm;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position,1.0);
+        vPos = wp.xyz; vNorm = normalize(mat3(modelMatrix)*normal);
+        gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);
+      }`,
+    fragmentShader: `
+      varying vec3 vPos; varying vec3 vNorm; uniform vec3 uColor;
+      void main() {
+        vec3 vd = normalize(cameraPosition-vPos);
+        float f = 1.0-abs(dot(vd,vNorm));
+        float a = pow(f,4.0)*0.3;
+        gl_FragColor = vec4(uColor,a);
+      }`,
+    transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set((Math.random()-0.5)*35, (Math.random()-0.5)*22, -15-Math.random()*35);
+  nebulaGroup.add(mesh);
 }
-starsGeo.setAttribute('position', new THREE.BufferAttribute(starsPos, 3));
-starsGeo.setAttribute('color', new THREE.BufferAttribute(starsCol, 3));
+
+// Stars
+const starsGeo = new THREE.BufferGeometry();
+const sc = 2000;
+const sp = new Float32Array(sc*3), sc2 = new Float32Array(sc*3);
+for (let i=0;i<sc;i++) {
+  const r=30+Math.random()*55, th=Math.random()*PI2, ph=Math.acos(2*Math.random()-1);
+  sp[i*3]=r*Math.sin(ph)*Math.cos(th); sp[i*3+1]=r*Math.sin(ph)*Math.sin(th); sp[i*3+2]=r*Math.cos(ph);
+  const b=0.4+Math.random()*0.6;
+  if(Math.random()<0.12){ sc2[i*3]=0.5+Math.random()*0.3; sc2[i*3+1]=0.6+Math.random()*0.3; sc2[i*3+2]=1.0; }
+  else { sc2[i*3]=b; sc2[i*3+1]=b; sc2[i*3+2]=b; }
+}
+starsGeo.setAttribute('position',new THREE.BufferAttribute(sp,3));
+starsGeo.setAttribute('color',new THREE.BufferAttribute(sc2,3));
 const stars = new THREE.Points(starsGeo, new THREE.PointsMaterial({
-  size: 0.15, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9
+  size:0.13, vertexColors:true, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:0.9
 }));
 scene.add(stars);
 
-// ── Black Hole ─────────────────────────────────────────
-const bhGroup = new THREE.Group();
-bhGroup.position.set(0, 0, -22);
-scene.add(bhGroup);
+// ── black hole ─────────────────────────────────────────
+const bh = new THREE.Group();
+bh.position.set(0, 0, -22);
+scene.add(bh);
 
 // Event horizon
-const horizonGeo = new THREE.SphereGeometry(1.6, 64, 64);
-const horizonMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
-const horizon = new THREE.Mesh(horizonGeo, horizonMat);
-bhGroup.add(horizon);
+bh.add(new THREE.Mesh(
+  new THREE.SphereGeometry(1.6, 64, 64),
+  new THREE.MeshBasicMaterial({color: 0x000000})
+));
 
 // Photon ring
-const photonGeo = new THREE.TorusGeometry(1.72, 0.04, 32, 128);
-const photonMat = new THREE.MeshBasicMaterial({ color: 0xff8844, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
-const photonRing = new THREE.Mesh(photonGeo, photonMat);
-photonRing.rotation.x = Math.PI * 0.4;
-bhGroup.add(photonRing);
+const photonGeo = new THREE.TorusGeometry(1.72, 0.05, 32, 160);
+const photonMat = new THREE.MeshBasicMaterial({color:0xff7733, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true, opacity:0.7});
+const photon = new THREE.Mesh(photonGeo, photonMat);
+photon.rotation.x = Math.PI * 0.4;
+bh.add(photon);
 
-// Gravitational lensing sphere
-const lensGeo = new THREE.SphereGeometry(5.5, 64, 64);
-const lensMat = new THREE.ShaderMaterial({
-  uniforms: { uTime: { value: 0 }, uBHpos: { value: new THREE.Vector3(0, 0, -22) } },
-  vertexShader: `
-    varying vec3 vPos;
-    varying vec3 vNormal;
-    void main() {
-      vec4 wp = modelMatrix * vec4(position, 1.0);
-      vPos = wp.xyz;
-      vNormal = normalize(mat3(modelMatrix) * normal);
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    varying vec3 vPos;
-    varying vec3 vNormal;
-    uniform float uTime;
-    uniform vec3 uBHpos;
-    void main() {
-      vec3 toBH = uBHpos - vPos;
-      vec3 dirToBH = normalize(toBH);
-      vec3 viewDir = normalize(cameraPosition - vPos);
+// Accretion disk - textured ring
+const diskCanvas = document.createElement('canvas');
+diskCanvas.width = 1024; diskCanvas.height = 64;
+const dctx = diskCanvas.getContext('2d');
+const dgrad = dctx.createLinearGradient(0, 0, 1024, 0);
+dgrad.addColorStop(0, 'rgba(0,0,0,0)');
+dgrad.addColorStop(0.06, 'rgba(255,220,120,0.95)');
+dgrad.addColorStop(0.12, 'rgba(255,180,60,1.0)');
+dgrad.addColorStop(0.2, 'rgba(255,140,30,0.85)');
+dgrad.addColorStop(0.35, 'rgba(255,80,15,0.5)');
+dgrad.addColorStop(0.55, 'rgba(200,40,5,0.2)');
+dgrad.addColorStop(0.75, 'rgba(100,20,0,0.05)');
+dgrad.addColorStop(1, 'rgba(0,0,0,0)');
+dctx.fillStyle = dgrad; dctx.fillRect(0, 0, 1024, 64);
+const diskTex = new THREE.CanvasTexture(diskCanvas);
 
-      // Angle from view direction to black hole direction
-      float cosA = dot(viewDir, dirToBH);
-      float angle = acos(clamp(cosA, -1.0, 1.0));
-
-      // Einstein ring angle (simplified)
-      float einsteinAngle = 0.18;
-      float ring = exp(-pow((angle - einsteinAngle) / 0.05, 2.0));
-      ring += exp(-pow((angle - einsteinAngle * 0.8) / 0.06, 2.0)) * 0.4;
-
-      // Glow near event horizon edge (angle-based, not distance-based)
-      float distToBH = distance(cameraPosition, uBHpos);
-      float horizonAngle = atan(1.6, distToBH);
-      float proximity = 1.0 - smoothstep(horizonAngle * 0.6, horizonAngle * 1.8, angle);
-      float glow = proximity * 0.4;
-
-      // Color: orange-white ring + subtle blue glow further out
-      vec3 ringColor = mix(vec3(1.0, 0.6, 0.2), vec3(0.3, 0.5, 1.0), smoothstep(0.08, 0.3, angle - einsteinAngle));
-      float alpha = ring * 1.2 + glow;
-
-      gl_FragColor = vec4(ringColor * alpha, alpha);
-    }
-  `,
-  transparent: true,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false
-});
-const lensSphere = new THREE.Mesh(lensGeo, lensMat);
-bhGroup.add(lensSphere);
-
-// ── Accretion Disk ─────────────────────────────────────
-const diskCount = 2000;
-const diskGeo = new THREE.BufferGeometry();
-const diskPositions = new Float32Array(diskCount * 3);
-const diskColors = new Float32Array(diskCount * 3);
-const diskData = []; // per-particle: { r, angle, speed }
-
-for (let i = 0; i < diskCount; i++) {
-  const r = 1.9 + Math.random() * 5.5;
-  const angle = Math.random() * Math.PI * 2;
-  const y = (Math.random() - 0.5) * 0.15 * (r - 1.0);
-  diskPositions[i * 3] = Math.cos(angle) * r;
-  diskPositions[i * 3 + 1] = y;
-  diskPositions[i * 3 + 2] = Math.sin(angle) * r;
-
-  // Color: white-hot inner → orange mid → red outer
-  const t = (r - 1.9) / 5.5;
-  const col = new THREE.Color();
-  col.setHSL(0.08 + t * 0.08, 1.0, 0.5 + (1 - t) * 0.5);
-  diskColors[i * 3] = col.r;
-  diskColors[i * 3 + 1] = col.g;
-  diskColors[i * 3 + 2] = col.b;
-
-  diskData.push({ r, angle, speed: 0.8 / Math.sqrt(r) });
+const ringGeo = new THREE.RingGeometry(1.62, 6.0, 160);
+const posAttr = ringGeo.attributes.position;
+const uvAttr = ringGeo.attributes.uv;
+for (let i = 0; i < posAttr.count; i++) {
+  const x = posAttr.getX(i), y = posAttr.getY(i);
+  const r = Math.sqrt(x*x + y*y);
+  uvAttr.setXY(i, (r - 1.62) / (6.0 - 1.62), 0.5);
 }
-diskGeo.setAttribute('position', new THREE.BufferAttribute(diskPositions, 3));
-diskGeo.setAttribute('color', new THREE.BufferAttribute(diskColors, 3));
-const diskMat = new THREE.PointsMaterial({
-  size: 0.07, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6
-});
-const accretionDisk = new THREE.Points(diskGeo, diskMat);
-accretionDisk.rotation.x = Math.PI * 0.35;
-bhGroup.add(accretionDisk);
+const diskMesh = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+  map: diskTex, side: THREE.DoubleSide, transparent: true, opacity: 0.75,
+  blending: THREE.AdditiveBlending, depthWrite: false
+}));
+diskMesh.rotation.x = Math.PI * 0.38;
+bh.add(diskMesh);
 
-// ── Earth ──────────────────────────────────────────────
-const earthGroup = new THREE.Group();
-earthGroup.position.set(5, 0.5, -2);
-scene.add(earthGroup);
+// Outer glow
+const glowCanvas = document.createElement('canvas');
+glowCanvas.width = 512; glowCanvas.height = 512;
+const gctx = glowCanvas.getContext('2d');
+const ggrad = gctx.createRadialGradient(256, 256, 0, 256, 256, 256);
+ggrad.addColorStop(0, 'rgba(255,160,40,0.5)');
+ggrad.addColorStop(0.12, 'rgba(255,120,30,0.3)');
+ggrad.addColorStop(0.35, 'rgba(255,60,10,0.1)');
+ggrad.addColorStop(0.65, 'rgba(20,5,80,0.03)');
+ggrad.addColorStop(1, 'rgba(0,0,0,0)');
+gctx.fillStyle = ggrad; gctx.fillRect(0, 0, 512, 512);
+const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: new THREE.CanvasTexture(glowCanvas), blending: THREE.AdditiveBlending,
+  transparent: true, opacity: 0.55, depthWrite: false
+}));
+glowSprite.scale.set(15, 15, 1);
+bh.add(glowSprite);
 
-const earthGeo = new THREE.SphereGeometry(1.6, 64, 64);
+const bhLight = new THREE.PointLight(0xff8833, 0, 50, 1.5);
+bhLight.position.copy(bh.position);
+scene.add(bhLight);
 
-// Procedural earth texture
-const earthCanvas = document.createElement('canvas');
-earthCanvas.width = 512; earthCanvas.height = 256;
-const ctx = earthCanvas.getContext('2d');
-// Ocean gradient
-const oceanGrad = ctx.createRadialGradient(256, 128, 0, 256, 128, 350);
-oceanGrad.addColorStop(0, '#2255cc'); oceanGrad.addColorStop(0.6, '#1144aa'); oceanGrad.addColorStop(1, '#0a2266');
-ctx.fillStyle = oceanGrad; ctx.fillRect(0, 0, 512, 256);
-// Continents (simple blobs)
-ctx.fillStyle = '#338844';
-ctx.beginPath(); ctx.arc(180, 100, 60, 0, Math.PI * 2); ctx.fill();
-ctx.beginPath(); ctx.arc(200, 110, 40, 0, Math.PI * 2); ctx.fill();
-ctx.beginPath(); ctx.arc(350, 80, 50, 0, Math.PI * 2); ctx.fill();
-ctx.beginPath(); ctx.arc(360, 70, 30, 0, Math.PI * 2); ctx.fill();
-ctx.beginPath(); ctx.arc(120, 150, 35, 0, Math.PI * 2); ctx.fill();
-ctx.fillStyle = '#55aa55';
-ctx.beginPath(); ctx.arc(300, 130, 45, 0, Math.PI * 2); ctx.fill();
-ctx.beginPath(); ctx.arc(310, 120, 25, 0, Math.PI * 2); ctx.fill();
+// ── earth ──────────────────────────────────────────────
+const earth = new THREE.Group();
+earth.position.set(-3.5, 0.5, -3);
+scene.add(earth);
+
+const eCanvas = document.createElement('canvas');
+eCanvas.width = 512; eCanvas.height = 256;
+const ectx = eCanvas.getContext('2d');
+// Ocean base
+const og = ectx.createRadialGradient(256, 128, 0, 256, 128, 400);
+og.addColorStop(0, '#5599ff'); og.addColorStop(0.4, '#3377dd'); og.addColorStop(0.7, '#1155aa'); og.addColorStop(1, '#082266');
+ectx.fillStyle = og; ectx.fillRect(0, 0, 512, 256);
+// Land masses
+ectx.fillStyle = '#44aa55';
+ectx.beginPath(); ectx.arc(130, 80, 70, 0, PI2); ectx.fill();
+ectx.beginPath(); ectx.arc(150, 95, 50, 0, PI2); ectx.fill();
+ectx.beginPath(); ectx.arc(360, 70, 60, 0, PI2); ectx.fill();
+ectx.beginPath(); ectx.arc(375, 60, 40, 0, PI2); ectx.fill();
+ectx.beginPath(); ectx.arc(90, 150, 45, 0, PI2); ectx.fill();
+ectx.beginPath(); ectx.arc(300, 130, 55, 0, PI2); ectx.fill();
+ectx.beginPath(); ectx.arc(320, 115, 35, 0, PI2); ectx.fill();
+ectx.fillStyle = '#55cc66';
+ectx.beginPath(); ectx.arc(200, 140, 30, 0, PI2); ectx.fill();
+ectx.beginPath(); ectx.arc(250, 80, 40, 0, PI2); ectx.fill();
+// Ice caps
+ectx.fillStyle = 'rgba(255,255,255,0.6)';
+ectx.fillRect(0, 0, 512, 20); ectx.fillRect(0, 236, 512, 20);
 // Clouds
-ctx.fillStyle = 'rgba(255,255,255,0.15)';
-ctx.beginPath(); ctx.arc(200, 90, 70, 0, Math.PI * 2); ctx.fill();
-ctx.beginPath(); ctx.arc(340, 100, 55, 0, Math.PI * 2); ctx.fill();
+ectx.fillStyle = 'rgba(255,255,255,0.18)';
+for (let i = 0; i < 15; i++) {
+  ectx.beginPath(); ectx.arc(Math.random()*512, Math.random()*256, 15+Math.random()*35, 0, PI2); ectx.fill();
+}
+const eTex = new THREE.CanvasTexture(eCanvas);
 
-const earthTex = new THREE.CanvasTexture(earthCanvas);
-const earthMat = new THREE.MeshStandardMaterial({ map: earthTex, roughness: 0.6, metalness: 0.05 });
-const earthMesh = new THREE.Mesh(earthGeo, earthMat);
-earthGroup.add(earthMesh);
+const eMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(2.0, 64, 64),
+  new THREE.MeshStandardMaterial({map: eTex, roughness: 0.5, metalness: 0.05})
+);
+earth.add(eMesh);
 
-// Atmosphere
-const atmoGeo = new THREE.SphereGeometry(1.72, 64, 64);
+// Atmosphere glow
+const atmoGeo = new THREE.SphereGeometry(2.18, 64, 64);
 const atmoMat = new THREE.ShaderMaterial({
-  uniforms: { uOpacity: { value: 0.4 } },
-  vertexShader: `
-    varying vec3 vNormal; varying vec3 vPos;
-    void main() {
-      vec4 wp = modelMatrix * vec4(position, 1.0);
-      vPos = wp.xyz; vNormal = normalize(mat3(modelMatrix) * normal);
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: `
-    varying vec3 vNormal; varying vec3 vPos;
-    uniform float uOpacity;
-    void main() {
-      vec3 viewDir = normalize(cameraPosition - vPos);
-      float fresnel = 1.0 - abs(dot(viewDir, vNormal));
-      float alpha = pow(fresnel, 3.0) * uOpacity;
-      gl_FragColor = vec4(0.4, 0.7, 1.0, alpha);
-    }
-  `,
+  uniforms: {},
+  vertexShader: `varying vec3 vN; varying vec3 vP;
+    void main(){vec4 wp=modelMatrix*vec4(position,1.0);vP=wp.xyz;vN=normalize(mat3(modelMatrix)*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+  fragmentShader: `varying vec3 vN; varying vec3 vP;
+    void main(){vec3 vd=normalize(cameraPosition-vP);float f=1.0-abs(dot(vd,vN));float a=pow(f,3.5)*0.55;gl_FragColor=vec4(0.3,0.65,1.0,a);}`,
   transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
 });
-const atmosphere = new THREE.Mesh(atmoGeo, atmoMat);
-earthGroup.add(atmosphere);
+earth.add(new THREE.Mesh(atmoGeo, atmoMat));
 
-// ── Debris Stream ──────────────────────────────────────
-const debrisCount = 1500;
-const debrisGeo = new THREE.BufferGeometry();
-const debrisPositions = new Float32Array(debrisCount * 3);
-const debrisColors = new Float32Array(debrisCount * 3);
-const debrisData = [];
-
-// Initialize debris hidden (will be emitted during disruption)
-for (let i = 0; i < debrisCount; i++) {
-  debrisPositions[i * 3] = 0;
-  debrisPositions[i * 3 + 1] = -999; // hidden below
-  debrisPositions[i * 3 + 2] = 0;
-  debrisColors[i * 3] = 1; debrisColors[i * 3 + 1] = 0.6; debrisColors[i * 3 + 2] = 0.2;
-  debrisData.push({
-    active: false, progress: Math.random(),
-    startX: 0, startY: 0, startZ: 0,
-    delay: Math.random() * 4, // emission delay within scene 2
-    speed: 0.3 + Math.random() * 0.7
-  });
-}
-debrisGeo.setAttribute('position', new THREE.BufferAttribute(debrisPositions, 3));
-debrisGeo.setAttribute('color', new THREE.BufferAttribute(debrisColors, 3));
-const debrisMat = new THREE.PointsMaterial({
-  size: 0.12, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9
-});
-const debrisPoints = new THREE.Points(debrisGeo, debrisMat);
-scene.add(debrisPoints);
-
-// ── Lighting ───────────────────────────────────────────
-scene.add(new THREE.AmbientLight(0x111122, 0.3));
-const bhLight = new THREE.PointLight(0xff8833, 0, 50, 1.5);
-bhLight.position.copy(bhGroup.position);
-scene.add(bhLight);
-const earthLight = new THREE.PointLight(0x4466aa, 2, 12);
-earthLight.position.copy(earthGroup.position);
+const earthLight = new THREE.PointLight(0x4488cc, 3, 10);
+earthLight.position.copy(earth.position);
 scene.add(earthLight);
 
-// ── Timeline ───────────────────────────────────────────
-const TOTAL_DURATION = 30;
-const scenes = [
-  { name: '接近', start: 0, end: 7, title: '接近', sub: '地球在太空中安静地运行，远处一个黑暗的存在正在靠近' },
-  { name: '撕裂', start: 7, end: 16, title: '撕裂', sub: '引力潮汐将地球撕碎，物质如溪流般涌向黑洞' },
-  { name: '吸积', start: 16, end: 24, title: '吸积', sub: '地球的残骸形成耀眼的吸积盘，环绕着事件视界旋转' },
-  { name: '湮灭', start: 24, end: 30, title: '湮灭', sub: '最后一缕光芒坠入视界，一切归于寂静' },
-];
-
-let currentScene = -1;
-let sceneStartTime = 0;
-
-// ── Animation State ────────────────────────────────────
-const clock = new THREE.Clock();
-let elapsed = 0;
-
-function easeInOut(t) { return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; }
-function smoothstep(edge0, edge1, x) { const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0))); return t * t * (3 - 2 * t); }
-function lerp(a, b, t) { return a + (b - a) * t; }
-
-function updateTitle(sceneIdx) {
-  const s = scenes[sceneIdx];
-  elTitle.textContent = s.title;
-  elTitle.style.opacity = '1';
-  elSub.textContent = s.sub;
-  elSub.style.opacity = '1';
-  setTimeout(() => { elTitle.style.opacity = '0'; elSub.style.opacity = '0'; }, 2500);
+// ── debris ─────────────────────────────────────────────
+const debCount = 2500;
+const debGeo = new THREE.BufferGeometry();
+const debPos = new Float32Array(debCount*3);
+const debCol = new Float32Array(debCount*3);
+const debData = [];
+for (let i = 0; i < debCount; i++) {
+  debPos[i*3] = 0; debPos[i*3+1] = -999; debPos[i*3+2] = 0;
+  debCol[i*3] = 1; debCol[i*3+1] = 0.8; debCol[i*3+2] = 0.4;
+  debData.push({active:false, delay:Math.random()*5, sx:0,sy:0,sz:0, spd:0.2+Math.random()*0.6});
 }
+debGeo.setAttribute('position', new THREE.BufferAttribute(debPos, 3));
+debGeo.setAttribute('color', new THREE.BufferAttribute(debCol, 3));
+const debMat = new THREE.PointsMaterial({
+  size: 0.16, vertexColors: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.9
+});
+const debrisPts = new THREE.Points(debGeo, debMat);
+scene.add(debrisPts);
+
+// ── ambient ────────────────────────────────────────────
+scene.add(new THREE.AmbientLight(0x111122, 0.2));
+
+// ── timeline ───────────────────────────────────────────
+const DUR = 30;
+const scenes = [
+  {start:0, end:7, title:'接近', sub:'蔚蓝的地球在深空中安静悬浮，远处，一个暗影正在靠近'},
+  {start:7, end:16, title:'撕裂', sub:'引力潮汐无情地撕扯地球，物质化作炽热的溪流涌向深渊'},
+  {start:16, end:24, title:'吞噬', sub:'地球的残骸化为一圈耀眼的光环，在黑暗中绝望地旋转'},
+  {start:24, end:30, title:'湮灭', sub:''},
+];
+let curScene = -1;
+
+function ease(t) { return t<0.5 ? 2*t*t : -1+(4-2*t)*t; }
+function sm(a,b,x) { const t=Math.max(0,Math.min(1,(x-a)/(b-a))); return t*t*(3-2*t); }
+function lrp(a,b,t) { return a+(b-a)*t; }
+
+function showTitle(i) {
+  const s = scenes[i];
+  elT.textContent = s.title; elT.style.opacity = '1';
+  elS.textContent = s.sub; elS.style.opacity = '1';
+  setTimeout(() => { elT.style.opacity = '0'; elS.style.opacity = '0'; }, 2200);
+}
+
+function progBetween(from, to, t) {
+  if (t < scenes[from].start) return 0;
+  if (t > scenes[to].end) return 1;
+  return sm(scenes[from].start, scenes[to].end, t);
+}
+
+const clock = new THREE.Clock();
+let et = 0;
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.1);
-  elapsed += dt;
-  if (elapsed > TOTAL_DURATION) elapsed = TOTAL_DURATION;
+  et += dt; if (et > DUR) et = DUR;
+  const t = et;
 
-  const t = elapsed;
+  let si = 0;
+  for (let i = scenes.length-1; i >= 0; i--) { if (t >= scenes[i].start) { si = i; break; } }
+  if (si !== curScene) { curScene = si; showTitle(si); }
+  const p = Math.min((t - scenes[si].start) / (scenes[si].end - scenes[si].start), 1);
 
-  // Scene detection
-  let sceneIdx = 0;
-  for (let i = scenes.length - 1; i >= 0; i--) {
-    if (t >= scenes[i].start) { sceneIdx = i; break; }
-  }
-  if (sceneIdx !== currentScene) {
-    currentScene = sceneIdx;
-    sceneStartTime = t;
-    updateTitle(sceneIdx);
-  }
-
-  const sceneT = t - scenes[sceneIdx].start;
-  const sceneDur = scenes[sceneIdx].end - scenes[sceneIdx].start;
-  const progress = Math.min(sceneT / sceneDur, 1.0);
-
-  // ── Camera ──────────────────────────────────────────
-  if (sceneIdx === 0) {
-    // Scene 1: Wide shot, slow push toward black hole
-    const p = easeInOut(progress);
-    camera.position.set(
-      lerp(6, 3, p),
-      lerp(3, 1.5, p),
-      lerp(12, 8, p)
-    );
-    camera.lookAt(0, 0, -12);
-  } else if (sceneIdx === 1) {
-    // Scene 2: Move closer, focus on the destruction
-    const p = easeInOut(progress);
-    camera.position.set(
-      lerp(3, 1, p),
-      lerp(1.5, 0.3, p),
-      lerp(8, 3, p)
-    );
-    camera.lookAt(lerp(0, 0, p), lerp(0, -0.2, p), lerp(-12, -18, p));
-  } else if (sceneIdx === 2) {
-    // Scene 3: Close-up on black hole and accretion disk
-    const p = easeInOut(progress);
-    camera.position.set(
-      lerp(1, -2, p),
-      lerp(0.3, 0.5, p),
-      lerp(3, 0, p)
-    );
+  // ── camera ─────────────────────────────────────────
+  if (si === 0) {
+    const ep = ease(p);
+    camera.position.set(lrp(-1.5, 0.5, ep), lrp(2.5, 1.2, ep), lrp(8, 5.5, ep));
+    camera.lookAt(-1.5, 0, -12);
+  } else if (si === 1) {
+    const ep = ease(p);
+    camera.position.set(lrp(0.5, 1.5, ep), lrp(1.2, 0, ep), lrp(5.5, 1.5, ep));
+    camera.lookAt(lrp(-1.5, 0, ep), lrp(0, -0.3, ep), lrp(-12, -19, ep));
+  } else if (si === 2) {
+    const ep = ease(p);
+    camera.position.set(lrp(1.5, -0.5, ep), lrp(0, -0.6, ep), lrp(1.5, -1, ep));
     camera.lookAt(0, 0, -22);
   } else {
-    // Scene 4: Slow pull back, fading
-    const p = easeInOut(progress);
-    camera.position.set(
-      lerp(-2, -5, p),
-      lerp(0.5, 2.5, p),
-      lerp(0, 6, p)
-    );
+    const ep = ease(p);
+    camera.position.set(lrp(-0.5, -3, ep), lrp(-0.6, 2, ep), lrp(-1, 5, ep));
     camera.lookAt(0, 0, -22);
   }
 
-  // ── Black Hole Effects ──────────────────────────────
-  // Photon ring pulse
-  const photonScale = 1.0 + Math.sin(elapsed * 3.0) * 0.02;
-  photonRing.scale.setScalar(photonScale);
-  photonRing.material.opacity = lerp(0.2, 0.9, progressForScene(0, 3, t));
+  // ── black hole ─────────────────────────────────────
+  const bhBright = progBetween(1, 3, t);
+  photon.material.opacity = lrp(0.1, 0.85, bhBright);
+  photon.scale.setScalar(1 + Math.sin(et*3.5)*0.04);
+  diskMesh.material.opacity = lrp(0.08, 0.8, bhBright);
+  glowSprite.material.opacity = lrp(0.08, 0.55, bhBright);
+  bhLight.intensity = lrp(0, 25, bhBright);
 
-  // Lens shader time
-  lensMat.uniforms.uTime.value = elapsed;
-
-  // Accretion disk - per-particle orbital animation
-  const diskPosArr = diskGeo.attributes.position.array;
-  for (let i = 0; i < diskCount; i++) {
-    const d = diskData[i];
-    d.angle += dt * d.speed;
-    diskPosArr[i * 3] = Math.cos(d.angle) * d.r;
-    diskPosArr[i * 3 + 2] = Math.sin(d.angle) * d.r;
-  }
-  diskGeo.attributes.position.needsUpdate = true;
-  const diskBrightness = lerp(0.3, 1.0, progressForScene(1, 3, t));
-  diskMat.opacity = diskBrightness * 0.7;
-
-  // BH point light intensity
-  const bhLightIntensity = lerp(0, 15, progressForScene(1, 4, t));
-  bhLight.intensity = bhLightIntensity;
-
-  // ── Earth ───────────────────────────────────────────
-  earthMesh.rotation.y += dt * 0.5;
-
-  if (sceneIdx === 0) {
-    // Normal earth
-    earthGroup.scale.set(1, 1, 1);
-    earthGroup.visible = true;
-    earthLight.intensity = 2;
-    // Slight drift toward black hole
-    const p = easeInOut(progress);
-    earthGroup.position.x = lerp(5, 2.5, p);
-    earthGroup.position.z = lerp(-2, -5, p);
-  } else if (sceneIdx === 1) {
-    // Stretch earth toward black hole
-    const p = easeInOut(progress);
-    const stretchX = 1.0 - p * 0.6;  // compress horizontally
-    const stretchZ = 1.0 + p * 4.0;  // stretch toward black hole
-    earthGroup.scale.set(stretchX, stretchX, stretchZ);
-    earthGroup.position.x = lerp(2.5, 0.5, p);
-    earthGroup.position.y = lerp(0.5, -0.3, p);
-    earthGroup.position.z = lerp(-5, -12, p);
-    earthLight.intensity = lerp(2, 0.2, p);
-    // Atmosphere fades as it's stripped
-    atmoMat.uniforms.uOpacity.value = lerp(0.4, 0.05, p);
-  } else if (sceneIdx >= 2) {
-    // Earth is gone
-    earthGroup.visible = false;
-    earthLight.intensity = 0;
+  // ── earth ──────────────────────────────────────────
+  eMesh.rotation.y += dt * 0.35;
+  if (si === 0) {
+    earth.scale.set(1, 1, 1); earth.visible = true;
+    earth.position.x = lrp(-3.5, -1.8, ease(p));
+    earth.position.y = lrp(0.5, 0.3, ease(p));
+    earth.position.z = lrp(-3, -6.5, ease(p));
+    earthLight.intensity = 3;
+  } else if (si === 1) {
+    const ep = ease(p);
+    const stretchX = 1 - ep*0.55;
+    const stretchZ = 1 + ep*5;
+    earth.scale.set(stretchX, stretchX, stretchZ);
+    earth.position.x = lrp(-1.8, 0, ep);
+    earth.position.y = lrp(0.3, -0.15, ep);
+    earth.position.z = lrp(-6.5, -14, ep);
+    earthLight.intensity = lrp(3, 0.05, ep);
+  } else {
+    earth.visible = false; earthLight.intensity = 0;
   }
 
-  // ── Debris Particles ────────────────────────────────
-  const positions = debrisGeo.attributes.position.array;
+  // ── debris ─────────────────────────────────────────
+  const dpArr = debGeo.attributes.position.array;
+  const dcArr = debGeo.attributes.color.array;
+  for (let i = 0; i < debCount; i++) {
+    const d = debData[i];
+    if (si < 1) { dpArr[i*3+1] = -999; d.active = false; continue; }
 
-  for (let i = 0; i < debrisCount; i++) {
-    const d = debrisData[i];
-    if (sceneIdx < 1) {
-      // Before disruption: hide all debris
-      positions[i * 3 + 1] = -999;
-      d.active = false;
-      continue;
-    }
-
-    const localT = t - 7; // time since disruption started
-
-    if (!d.active && localT > d.delay && localT < 20) {
+    const lt = t - 7;
+    if (!d.active && lt > d.delay && lt < 18) {
       d.active = true;
-      // Start from earth's position
-      const earthWorldPos = new THREE.Vector3();
-      earthGroup.getWorldPosition(earthWorldPos);
-      d.startX = earthWorldPos.x + (Math.random() - 0.5) * 1.5;
-      d.startY = earthWorldPos.y + (Math.random() - 0.5) * 1.5;
-      d.startZ = earthWorldPos.z + (Math.random() - 0.5) * 1.5;
+      const epv = new THREE.Vector3(); earth.getWorldPosition(epv);
+      d.sx = epv.x + (Math.random()-0.5)*2.5;
+      d.sy = epv.y + (Math.random()-0.5)*2.5;
+      d.sz = epv.z + (Math.random()-0.5)*2.5;
     }
+    if (!d.active) { dpArr[i*3+1] = -999; continue; }
 
-    if (!d.active) {
-      positions[i * 3 + 1] = -999;
-      continue;
-    }
+    const pt = lt - d.delay;
+    if (pt < 0 || pt > 10) { dpArr[i*3+1] = -999; continue; }
 
-    const particleT = localT - d.delay;
-    if (particleT < 0 || particleT > 12) {
-      positions[i * 3 + 1] = -999;
-      continue;
-    }
+    const f = pt / 7;
+    const bhp = bh.position;
+    const x = lrp(d.sx, bhp.x, f) + Math.sin(f*Math.PI)*(1-f)*2.5;
+    const y = lrp(d.sy, bhp.y, f) + Math.sin(f*Math.PI*0.5)*(1-f)*1.2;
+    const z = lrp(d.sz, bhp.z, f);
+    dpArr[i*3] = x; dpArr[i*3+1] = y; dpArr[i*3+2] = z;
 
-    const pFlow = particleT / 8; // 0 to 1 from earth to black hole
-    // Curved path toward black hole
-    const bhPos = bhGroup.position;
-    const x = lerp(d.startX, bhPos.x, pFlow) + Math.sin(pFlow * Math.PI) * (1 - pFlow) * 1.5;
-    const y = lerp(d.startY, bhPos.y, pFlow) + Math.sin(pFlow * Math.PI * 0.7) * (1 - pFlow) * 0.8;
-    const z = lerp(d.startZ, bhPos.z, pFlow);
-
-    positions[i * 3] = x;
-    positions[i * 3 + 1] = y;
-    positions[i * 3 + 2] = z;
-
-    // Color: blue-ish near earth → white-hot near black hole
-    const col = new THREE.Color();
-    col.setHSL(0.6 - pFlow * 0.55, 1.0, 0.5 + (1 - pFlow) * 0.5);
-    debrisColors[i * 3] = col.r;
-    debrisColors[i * 3 + 1] = col.g;
-    debrisColors[i * 3 + 2] = col.b;
+    const c = new THREE.Color();
+    c.setHSL(0.55 - f*0.5, 1, 0.35 + (1-f)*0.65);
+    dcArr[i*3] = c.r; dcArr[i*3+1] = c.g; dcArr[i*3+2] = c.b;
   }
-  debrisGeo.attributes.position.needsUpdate = true;
-  debrisGeo.attributes.color.needsUpdate = true;
+  debGeo.attributes.position.needsUpdate = true;
+  debGeo.attributes.color.needsUpdate = true;
 
-  // ── Final fade to black ──────────────────────────────
-  if (sceneIdx >= 3) {
-    const fadeProgress = progress;
-    renderer.toneMappingExposure = lerp(1.2, 0, fadeProgress);
-    debrisMat.opacity = lerp(0.8, 0, fadeProgress);
-    diskMat.opacity = lerp(0.7, 0, fadeProgress);
-    photonRing.material.opacity = lerp(0.9, 0.05, fadeProgress);
+  // ── fade ───────────────────────────────────────────
+  if (si >= 3) {
+    const fp = progress;
+    renderer.toneMappingExposure = lrp(1.3, 0, fp);
+    debMat.opacity = lrp(0.9, 0, fp);
+    diskMesh.material.opacity = lrp(0.8, 0, fp);
+    photon.material.opacity = lrp(0.85, 0.01, fp);
   }
 
-  stars.rotation.y += dt * 0.02;
+  stars.rotation.y += dt * 0.015;
+  nebulaGroup.children.forEach(m => { m.rotation.y += dt*0.01; m.rotation.x += dt*0.005; });
   renderer.render(scene, camera);
 }
 
-function progressForScene(fromScene, toScene, t) {
-  if (t < scenes[fromScene].start) return 0;
-  if (t > scenes[toScene].end) return 1;
-  const start = scenes[fromScene].start;
-  const end = scenes[toScene].end;
-  return smoothstep(start, end, t);
-}
-
-// ── Resize ─────────────────────────────────────────────
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
 });
 
-// ── Start ──────────────────────────────────────────────
-updateTitle(0);
+showTitle(0);
 animate();
 </script>
 </body>
